@@ -24,6 +24,7 @@ export const MfaModal: React.FC<MfaModalProps> = ({ isOpen, onClose, onAccessGra
   const [otp, setOtp] = useState('');
   const [totp, setTotp] = useState('');
   const [totpUri, setTotpUri] = useState('');
+  const [setupKeyCopied, setSetupKeyCopied] = useState(false);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -40,6 +41,19 @@ export const MfaModal: React.FC<MfaModalProps> = ({ isOpen, onClose, onAccessGra
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const setupKey = totpUri ? new URLSearchParams(totpUri.split('?')[1]).get('secret') : null;
+
+  const copySetupKey = async () => {
+    if (!setupKey) return;
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(setupKey);
+      setSetupKeyCopied(true);
+    } catch {
+      setError('Could not copy the setup key. Select and copy the key shown below.');
+    }
+  };
 
   const finish = async () => {
     const session = await fetchStaffSession();
@@ -207,6 +221,7 @@ export const MfaModal: React.FC<MfaModalProps> = ({ isOpen, onClose, onAccessGra
       return;
     }
     const data = result.data as { totpURI?: string; backupCodes?: string[] };
+    setSetupKeyCopied(false);
     setTotpUri(data.totpURI || '');
     setBackupCodes(data.backupCodes || []);
   };
@@ -237,7 +252,7 @@ export const MfaModal: React.FC<MfaModalProps> = ({ isOpen, onClose, onAccessGra
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
+      <div className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6">
         <div className="flex justify-between items-start mb-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-5 w-5" style={{ color: '#4A0404' }} />
@@ -360,11 +375,40 @@ export const MfaModal: React.FC<MfaModalProps> = ({ isOpen, onClose, onAccessGra
               </button>
             ) : (
               <>
-                <p className="text-[11px] break-all font-mono text-slate-700">{totpUri}</p>
+                {setupKey ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      On iPhone, open Passwords and choose your AWC Tithe entry. Tap Edit, then Set Up Code.
+                      Paste the setup key and tap Use Setup Key. Come back here and enter the six-digit code Passwords shows.
+                    </p>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      You can also enter this key in an authenticator you already use. Keep the setup key private.
+                    </p>
+                    <label htmlFor="awc-staff-setup-key" className="block text-sm font-semibold">Setup key</label>
+                    <input
+                      id="awc-staff-setup-key"
+                      readOnly
+                      value={setupKey}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-base dark:bg-slate-800 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void copySetupKey()}
+                      className="w-full rounded-lg border border-slate-300 py-2.5 text-sm font-semibold"
+                    >
+                      Copy setup key
+                    </button>
+                    {setupKeyCopied && <p role="status" className="text-sm">Setup key copied.</p>}
+                  </div>
+                ) : (
+                  <p className="text-[11px] break-all font-mono text-slate-700">{totpUri}</p>
+                )}
                 <p className="text-xs text-slate-600">Save these backup codes now. They are shown once.</p>
                 <pre className="text-[11px] bg-slate-50 rounded-lg p-2 whitespace-pre-wrap">{backupCodes.join('\n')}</pre>
                 <input
                   inputMode="numeric"
+                  autoComplete="one-time-code"
                   value={totp}
                   onChange={(e) => setTotp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="Code from the app"
